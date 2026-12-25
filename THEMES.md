@@ -16,6 +16,21 @@ A standalone, cross-platform visual design and procedural rendering specificatio
   - **No** white sparkles, bloated halos, or visual noise behind primary digits.
 - **Contrast by Architecture:** In **Desert Horizon**, the upper sky band frames typography cleanly above sweeping horizon dunes. In **Giedi Prime**, a sunken pitch-black fighting pit protects the active clock at near-infinite contrast in *both* Dark and Infrared Light polarities.
 
+### 1.5 Design Taste Log (What Works vs. What Was Rejected)
+
+Record of visual decisions locked through 6 shader iterations and 4 icon iterations — reuse this filter before proposing future visuals:
+
+| Category | Locked & Approved | Explicitly Rejected (Do Not Reintroduce) |
+| :--- | :--- | :--- |
+| **Overall Style** | *Dune*-inspired atmospheric minimalism, `Instrument Serif` italic headings + tabular sans numerals | Generic purple/cyan/neon "Aura" gradients, frosted glassmorphism, cluttered cards |
+| **Desert Dunes** | 3 clean broad velvety morphing ranges, directional slope shading, soft haze, subtle pixel sand grain | Spiky/sharp mountain peaks, 6+ bright rim-outlined stripes (`rimCol`), repetitive sine-wave sand ripples |
+| **Spice Particles** | 340 strictly `1×1px` / `1.dp` sharp squares, horizontal desert breeze, reddish-orange ramp `#6E1B06 → #B5330A → #E84A0C → #FF6B1A` | Soft glowing bokeh halos, stretched dashes/lines, white highlights |
+| **Desert Sun** | Lowered arc gliding cleanly beneath the active clock (`y ≤ 0.48`), softened Home disc (`0.72`) | High sun disc colliding behind timer digits or washing out Home text |
+| **Giedi Prime Ink** | 2-stage domain-warped fBM liquid smoke, bright chalky Infrared Light sky with airier ribbons, top-edge status-bar clearance | Spider/alien radiating lines, floating bubble circles, solid black ink drowning Infrared Light sky |
+| **Giedi Prime Arena** | Rounded-triangle Harkonnen colosseum SDF (`5` sculpted basalt/concrete tiers, ribbed aisles, `3` corner vomitoria, pitch-black pit) | Sharp 60° equilateral triangle clipping text, 3 thin flat wireframe strokes |
+| **App Icons** | Distinct world silhouettes enlarged to fill `72dp` mask: **Arrakis** circular A2×A3 hybrid (breaching Shai-Hulud + segmented worm-armor ring + maw eyelet) · **Giedi** rounded-triangle G3 colosseum (centered inverted core triangle at exact pit incenter) | Identical shapes across worlds, moons/crescents inside Giedi icons, tiny centered glyphs with excessive empty margin |
+| **Footer Readability** | Dark ink (`#1C1108` / `#0B0B0C`) on Light modes + subtle translucent pill (`sheetBackground @ 76%` + `1dp` `border`) on Home footer across all 4 variants | Unbacked white footer text floating over bright sand/sun/chalk skies |
+
 ---
 
 ## 2. Complete 4-Variant Palette Specification
@@ -41,7 +56,7 @@ Warm sunlit parchment sky, deep espresso ink, subtle spice-vermilion dot and pro
 | `textPrimary` | `#1C1108` | `vec3(0.110, 0.067, 0.031)` | `Color(0xFF1C1108)` | Primary headings, list titles, icons |
 | `textSecondary` | `#5E4029` | `vec3(0.369, 0.251, 0.161)` | `Color(0xFF5E4029)` | Subtitles, specs, durations |
 | `textMuted` | `#7A5638` | `vec3(0.478, 0.337, 0.220)` | `Color(0xFF7A5638)` | Quiet metadata & hints |
-| `homeFooterText` | `#F6ECDA` | `vec3(0.965, 0.925, 0.855)` | `Color(0xFFF6ECDA)` | Footer text over dark foreground sand |
+| `homeFooterText` | `#1C1108` | `vec3(0.110, 0.067, 0.031)` | `Color(0xFF1C1108)` | Footer text inside translucent Home pill |
 | `timerCenterText` | `#1C1108` | `vec3(0.110, 0.067, 0.031)` | `Color(0xFF1C1108)` | Active timer title & clock digits |
 | `timerCenterMuted` | `#5E4029` | `vec3(0.369, 0.251, 0.161)` | `Color(0xFF5E4029)` | Cue note beneath clock |
 | `timerFooterText` | `#F6ECDA` | `vec3(0.965, 0.925, 0.855)` | `Color(0xFFF6ECDA)` | Gesture hints & rest pill text over sand |
@@ -134,7 +149,7 @@ Stark infrared bone-chalk sky invaded by obsidian ink plumes. The sunken pit flo
 | `textPrimary` | `#0B0B0C` | `vec3(0.043, 0.043, 0.047)` | `Color(0xFF0B0B0C)` | Primary headings, list titles, icons |
 | `textSecondary` | `#4F4D48` | `vec3(0.310, 0.302, 0.282)` | `Color(0xFF4F4D48)` | Subtitles, specs, durations |
 | `textMuted` | `#6B6861` | `vec3(0.420, 0.408, 0.380)` | `Color(0xFF6B6861)` | Quiet metadata & hints |
-| `homeFooterText` | `#ECEAE4` | `vec3(0.925, 0.918, 0.894)` | `Color(0xFFECEAE4)` | Footer text over dark lower ink |
+| `homeFooterText` | `#0B0B0C` | `vec3(0.043, 0.043, 0.047)` | `Color(0xFF0B0B0C)` | Footer text inside translucent Home pill |
 | `timerCenterText` | `#F6F4EF` | `vec3(0.965, 0.957, 0.937)` | `Color(0xFFF6F4EF)` | Active timer title & clock inside dark pit |
 | `timerCenterMuted` | `#ADF2F0EB` | `vec4(0.949, 0.941, 0.922, 0.678)` | `Color(0xADF2F0EB)` | Cue note inside dark pit |
 | `timerFooterText` | `#0B0B0C` | `vec3(0.043, 0.043, 0.047)` | `Color(0xFF0B0B0C)` | Gesture hints & rest pill text on chalk sky |
@@ -646,9 +661,9 @@ When `Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU` (or if `RuntimeShade
 
 ---
 
-## 8. Adaptive Launcher Icons (4 Dynamic Theme Variants)
+## 8. Adaptive Launcher Icons & Live In-App Emblems (4 Dynamic Variants)
 
-All four variants use exact `108dp × 108dp` Android `AdaptiveIconDrawable` vector layers enlarged to fill the visible `72dp` launcher mask (`[18..90]`) without clipping on Pixel Circle or Samsung Squircle, plus single-color `<monochrome>` silhouettes for Android 13+ Material You themed icons.
+All four launcher variants use exact `108dp × 108dp` Android `AdaptiveIconDrawable` vector layers enlarged to fill the visible `72dp` launcher mask (`[18..90]`) without clipping on Pixel Circle or Samsung Squircle, plus single-color `<monochrome>` silhouettes for Android 13+ Material You themed icons.
 
 | Variant | `<activity-alias>` | Motif | Background | Foreground Key Geometry |
 | :--- | :--- | :--- | :--- | :--- |
@@ -658,4 +673,18 @@ All four variants use exact `108dp × 108dp` Android `AdaptiveIconDrawable` vect
 | **Giedi Light** | `.LauncherGiediLight` | Centered G3 Colosseum (Infrared Light) | `#EAE8E0 → #D6D3C9` + radial `#FFFFFF` | Same maximized geometry with pale concrete tiers, `#141416` dark shadow risers/vomitoria, pitch-black pit + `#F6F4EF` centered inverted triangle |
 
 - **Switching behavior:** `LauncherIconManager.syncLauncherIcon(context, visualTheme, isLight)` runs in `MainActivity.onStop()` (when `!isChangingConfigurations`) using `PackageManager.DONT_KILL_APP`, enabling the target alias **first** before disabling the other three so there is never a window with zero launcher icons.
-- **Note on animation:** Android OS launchers render static `AdaptiveIconDrawable` layers only; spice specks and monochrome B/W infrared dots are baked crisp into the static vectors (live 60fps particle motion remains in-app via `DuneBackground`).
+- **Static Launcher vs. Live In-App Animation:** Android OS launchers render static `AdaptiveIconDrawable` layers only — home-screen icons cannot execute live 60fps particle shaders. To get the best of both worlds, spice specks and B/W infrared dots are baked crisp into the static launcher vectors, while **`DuneAnimatedEmblem`** (inside `AppearanceSheet`) renders live 60fps animated flowing spice and drifting monochrome dots in-app (updating instantly as you switch Light/Dark/Auto).
+
+---
+
+## 9. Quick-Start Reuse Checklist (Drop Into Another App)
+
+To replicate this exact Dune visual system in a new project:
+
+1. **Copy this file:** `THEMES.md` (single source of truth for palettes, taste guardrails, shaders, SDF math, and icons).
+2. **Copy font assets:** `app/src/main/res/font/instrument_serif_regular.ttf` and `instrument_serif_italic.ttf`.
+3. **Copy theme tokens & UI primitives:** `Theme.kt` (`DunePalette`, `resolveDunePalette`, `LocalDunePalette`, `PaceBlockTheme`, `AuraSerifFamily`, `tabular()`).
+4. **Copy live shader backgrounds:** `DuneBackground.kt` (API 33+ AGSL `RuntimeShader` + API 26–32 `Canvas` fallback + 340 `1.dp` spice specks + 7-segment rounded-triangle perimeter trace).
+5. **Copy Dune icons, animated emblems & switcher:** `DuneIcons.kt` (`DuneStarAddIcon`, `DuneCloseIcon`, `DuneTwoMoonsIcon`, `DuneAnimatedEmblem`, `AppearanceSheet`).
+6. **Copy dynamic launcher icon suite:** `res/drawable/ic_launcher_arrakis_*`, `res/drawable/ic_launcher_giedi_*`, `res/mipmap-anydpi-v26/ic_launcher_*`, `LauncherIconManager.kt`, and the 4 `<activity-alias>` entries from `AndroidManifest.xml`.
+7. **Keep Home footer readable:** Wrap bottom hints over full-bleed animated shaders inside a translucent `sheetBackground @ 76%` pill (`1dp` `border`) with `homeFooterText` (`#1C1108` / `#0B0B0C` on Light, `#F6ECDA` / `#F2F0EB` on Dark).

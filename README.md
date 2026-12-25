@@ -4,6 +4,8 @@ An offline-first, zero-bloat programmable sequence and interval timer for Androi
 
 Pre-program a sequence once, tap to start, and run the entire session hands-free — no accounts, no cloud sync, no ads, and no fitness-tracking bloat.
 
+> **Standalone Theme & Design System Reference:** Want to reuse the *Dune* palettes, shaders, taste decisions, and icon geometry in another app? See **[THEMES.md](THEMES.md)**.
+
 ---
 
 ## Core Features

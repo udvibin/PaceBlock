@@ -1,5 +1,6 @@
 package com.paceblock.app.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontStyle
@@ -95,13 +96,6 @@ fun HomeScreen(
 ) {
     val palette = LocalDunePalette.current
     val isLight = palette.isLight
-    val footerShadow = remember {
-        Shadow(
-            color = Color.Black.copy(alpha = 0.48f),
-            offset = Offset(0f, 1f),
-            blurRadius = 6f
-        )
-    }
 
     var selectedTab by remember { mutableStateOf(HomeTab.TIMERS) }
     var selectedForActions by remember { mutableStateOf<SequenceSpec?>(null) }
@@ -256,27 +250,37 @@ fun HomeScreen(
                     }
 
                     item(key = "footer_hint") {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 36.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Tap to start · Hold to edit",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.sp,
-                                    color = palette.homeFooterText,
-                                    shadow = footerShadow
-                                ),
-                                textAlign = TextAlign.Center
-                            )
-                            HowItWorksLink(
-                                color = palette.homeFooterText,
-                                shadow = footerShadow,
-                                onClick = { showHowItWorks = true },
-                                modifier = Modifier.padding(top = 12.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = palette.sheetBackground.copy(alpha = 0.76f),
+                                border = BorderStroke(1.dp, palette.border)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Tap to start · Hold to edit",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            color = palette.homeFooterText
+                                        ),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    HowItWorksLink(
+                                        color = palette.homeFooterText,
+                                        shadow = null,
+                                        onClick = { showHowItWorks = true },
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
