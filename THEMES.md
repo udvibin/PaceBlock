@@ -642,3 +642,20 @@ When `Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU` (or if `RuntimeShade
 - [ ] Ensure `spice` particles remain strictly square `1×1px` (`1.dp`) with **no white** and **no soft blur**.
 - [ ] Verify Desert Horizon renders with **zero crest outline strokes** and **zero striped sand ripples** on both Light and Dark variants.
 - [ ] Verify `tnum` / `monospacedDigit` is applied to every clock, duration, and nudge control.
+
+
+---
+
+## 8. Adaptive Launcher Icons (4 Dynamic Theme Variants)
+
+All four variants use exact `108dp × 108dp` Android `AdaptiveIconDrawable` vector layers enlarged to fill the visible `72dp` launcher mask (`[18..90]`) without clipping on Pixel Circle or Samsung Squircle, plus single-color `<monochrome>` silhouettes for Android 13+ Material You themed icons.
+
+| Variant | `<activity-alias>` | Motif | Background | Foreground Key Geometry |
+| :--- | :--- | :--- | :--- | :--- |
+| **Arrakis Day** | `.LauncherArrakisDay` *(default)* | A2 × A3 Hybrid (Breaching Shai-Hulud + Segmented Ring) | `#EFE0C6 → #CC8F4F` linear | `r = 30.8` 270° worm-armor arc + 16 radial ticks + 9 o'clock maw eyelet (`x = 18.9` safe), `r = 26.2` inner solar/worm/dune scene + 18 baked spice specks |
+| **Arrakis Dusk** | `.LauncherArrakisDusk` | A2 × A3 Hybrid (Dusk Palette) | `#0E0704 → #291207` linear | Same maximized geometry, ember `#E86A22`/`#FF6B1A` accents + deep dusk dune |
+| **Giedi Dark** | `.LauncherGiediDark` | Centered G3 Colosseum | `#060607 → #09090B` + radial `#54534E` | Rounded triangle `tOut` (`Rc = 22.6, Cr = 11.0`, incenter `(54, 56.8)`, max corner radius `35.08 < 36`), 2 basalt tiers, 3 vomitoria notches, pitch-black pit + `270°` white trace + centered inverted core triangle + 16 baked B/W dots |
+| **Giedi Light** | `.LauncherGiediLight` | Centered G3 Colosseum (Infrared Light) | `#EAE8E0 → #D6D3C9` + radial `#FFFFFF` | Same maximized geometry with pale concrete tiers, `#141416` dark shadow risers/vomitoria, pitch-black pit + `#F6F4EF` centered inverted triangle |
+
+- **Switching behavior:** `LauncherIconManager.syncLauncherIcon(context, visualTheme, isLight)` runs in `MainActivity.onStop()` (when `!isChangingConfigurations`) using `PackageManager.DONT_KILL_APP`, enabling the target alias **first** before disabling the other three so there is never a window with zero launcher icons.
+- **Note on animation:** Android OS launchers render static `AdaptiveIconDrawable` layers only; spice specks and monochrome B/W infrared dots are baked crisp into the static vectors (live 60fps particle motion remains in-app via `DuneBackground`).

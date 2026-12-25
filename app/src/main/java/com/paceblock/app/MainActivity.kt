@@ -31,6 +31,7 @@ import com.paceblock.app.model.SequenceSpec
 import com.paceblock.app.model.ThemeMode
 import com.paceblock.app.model.TimerStatus
 import com.paceblock.app.model.VisualTheme
+import com.paceblock.app.platform.LauncherIconManager
 import com.paceblock.app.ui.editor.TimerEditorSheet
 import com.paceblock.app.ui.home.HomeScreen
 import com.paceblock.app.ui.theme.LocalDunePalette
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
     ) { /* Gracefully ignored if denied; in-app timer remains fully functional. */ }
 
     private var requestedNotificationPermission = false
+    private var latestVisualTheme: VisualTheme = VisualTheme.DESERT_HORIZON
+    private var latestIsLight: Boolean = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 isLight = isLight
             ) {
                 SideEffect {
+                    latestVisualTheme = preferences.visualTheme
+                    latestIsLight = isLight
                     val barStyle = if (isLight) {
                         SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                     } else {
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
         // Never flash a Foreground Service notification during Portrait <-> Landscape rotation.
         if (!isChangingConfigurations) {
             (application as PaceBlockApplication).timerHolder.onAppBackgrounded()
+            LauncherIconManager.syncLauncherIcon(this, latestVisualTheme, latestIsLight)
         }
     }
 
