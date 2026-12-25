@@ -16,6 +16,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.paceblock.app.MainActivity
+import com.paceblock.app.diagnostics.DiagnosticCategory
+import com.paceblock.app.diagnostics.DiagnosticLevel
+import com.paceblock.app.diagnostics.DiagnosticsBridge
 import com.paceblock.app.model.PhaseKind
 import com.paceblock.app.model.TimerSessionState
 import com.paceblock.app.model.TimerStatus
@@ -51,6 +54,11 @@ class TimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: return START_NOT_STICKY
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SERVICE,
+            event = "fgs_action",
+            detail = action.substringAfterLast('.')
+        )
 
         when (action) {
             ACTION_SHOW_FOREGROUND -> {
@@ -100,6 +108,10 @@ class TimerService : Service() {
         } catch (_: Throwable) {
         }
         ActiveTimerBridge.controller?.onServiceStopped()
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SERVICE,
+            event = "fgs_stopped"
+        )
         scope.cancel()
         super.onDestroy()
     }
@@ -117,9 +129,21 @@ class TimerService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
             isForeground = true
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.SERVICE,
+                event = "fgs_started",
+                detail = "sdk=${Build.VERSION.SDK_INT}"
+            )
         } catch (t: Throwable) {
             // Gracefully handle ForegroundServiceStartNotAllowedException, SecurityException, etc.
-            Log.w(TAG, "startForeground failed: ${t.javaClass.simpleName}: ${t.message}")
+            val errDetail = "${t.javaClass.simpleName}: ${t.message}"
+            Log.w(TAG, "startForeground failed: $errDetail")
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.SERVICE,
+                event = "fgs_start_error",
+                detail = errDetail,
+                level = DiagnosticLevel.WARN
+            )
             isForeground = false
             dismissAndStop()
         }

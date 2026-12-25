@@ -14,6 +14,7 @@ Pre-program a sequence once, tap to start, and run the entire session hands-free
 - **Synthesized Audio, Ducking & Optional TTS:** Zero-asset PCM tones generated in Kotlin (`AudioTrack`, `USAGE_MEDIA`) with transient audio focus ducking so background music lowers briefly without pausing, distinct haptic patterns, and optional on-device `TextToSpeech` cues.
 - **Keep Screen On Toggle:** Automatically keeps the display awake during active sessions with a one-tap toggle when you prefer to lock or pocket the phone.
 - **Fully Offline Persistence:** Custom timers, edits to built-in presets, reset-to-default templates, progression variants, and theme preferences are stored locally via Jetpack DataStore and Kotlinx Serialization.
+- **Diagnostics Tab:** Built-in telemetry view with live FPS, shader mode, tick drift, battery, and memory stats, a persistent local event & crash log, recent run summaries, and one-tap Copy/Share JSON export.
 
 ---
 

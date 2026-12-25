@@ -6,6 +6,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.paceblock.app.diagnostics.DiagnosticCategory
+import com.paceblock.app.diagnostics.DiagnosticLevel
+import com.paceblock.app.diagnostics.DiagnosticsBridge
+import com.paceblock.app.diagnostics.SessionSummaryRecord
 import com.paceblock.app.engine.TimerEngine
 import com.paceblock.app.model.SequenceSpec
 import com.paceblock.app.model.TimerController
@@ -47,6 +51,17 @@ class TimerSessionHolder(context: Context) : TimerController {
 
     private var tickJob: Job? = null
 
+    private var runActive: Boolean = false
+    private var runStartedAtEpochMs: Long = 0L
+    private var runSequenceName: String = ""
+    private var runTotalPhases: Int = 0
+    private var runPauseCount: Int = 0
+    private var runSkipCount: Int = 0
+    private var runNudgeCount: Int = 0
+    private var runBackgroundCount: Int = 0
+    private var runMaxTickDriftMs: Long = 0L
+    private var runStartJankFrames: Int = 0
+
     @Volatile
     private var isInForeground: Boolean = true
 
@@ -86,10 +101,33 @@ class TimerSessionHolder(context: Context) : TimerController {
         }
 
         val nowMs = SystemClock.elapsedRealtime()
+        val nowEpochMs = System.currentTimeMillis()
+        val startJank = DiagnosticsBridge.recorder?.liveMetrics?.value?.jankFrameCount ?: 0
         val (events, newState) = synchronized(engineLock) {
             val emitted = engine.start(sequence = sequence, nowMs = nowMs, variantId = variantId)
-            emitted to engine.state
+            val stateAfter = engine.state
+            if (stateAfter.status == TimerStatus.RUNNING || stateAfter.status == TimerStatus.PAUSED) {
+                runActive = true
+                runStartedAtEpochMs = nowEpochMs
+                runSequenceName = stateAfter.sequenceName
+                runTotalPhases = stateAfter.phases.size
+                runPauseCount = 0
+                runSkipCount = 0
+                runNudgeCount = 0
+                runBackgroundCount = 0
+                runMaxTickDriftMs = 0L
+                runStartJankFrames = startJank
+            } else {
+                runActive = false
+            }
+            emitted to stateAfter
         }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = "session_start",
+            detail = "seq=${newState.sequenceName} phases=${newState.phases.size}" +
+                if (variantId != null) " variant=$variantId" else ""
+        )
         publishState(newState)
         dispatchEvents(events)
 
@@ -99,6 +137,9 @@ class TimerSessionHolder(context: Context) : TimerController {
                 requestForegroundService()
             }
         } else {
+            if (newState.status == TimerStatus.COMPLETED) {
+                finalizeRunIfActive(outcome = "COMPLETED", fallbackState = newState)
+            }
             cancelTickLoop()
             stopServiceIfActive()
         }
@@ -106,13 +147,32 @@ class TimerSessionHolder(context: Context) : TimerController {
 
     override fun togglePause() {
         val nowMs = SystemClock.elapsedRealtime()
-        val (events, newState) = synchronized(engineLock) {
-            val emitted = when (engine.state.status) {
+        val (events, newState, actionEvent) = synchronized(engineLock) {
+            val before = engine.state.status
+            val emitted = when (before) {
                 TimerStatus.RUNNING -> engine.pause(nowMs)
                 TimerStatus.PAUSED -> engine.resume(nowMs)
                 TimerStatus.IDLE, TimerStatus.COMPLETED -> emptyList()
             }
-            emitted to engine.state
+            val after = engine.state
+            val loggedAction = when {
+                before == TimerStatus.RUNNING && after.status == TimerStatus.PAUSED -> {
+                    if (runActive) runPauseCount++
+                    "phase_paused"
+                }
+                before == TimerStatus.PAUSED && after.status == TimerStatus.RUNNING -> {
+                    "phase_resumed"
+                }
+                else -> null
+            }
+            Triple(emitted, after, loggedAction)
+        }
+        if (actionEvent != null) {
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.SESSION,
+                event = actionEvent,
+                detail = "phase=${newState.currentIndex + 1}/${newState.phases.size}"
+            )
         }
         publishState(newState)
         dispatchEvents(events)
@@ -121,6 +181,9 @@ class TimerSessionHolder(context: Context) : TimerController {
             TimerStatus.RUNNING -> ensureTickLoopRunning()
             TimerStatus.PAUSED -> cancelTickLoop()
             TimerStatus.IDLE, TimerStatus.COMPLETED -> {
+                if (newState.status == TimerStatus.COMPLETED) {
+                    finalizeRunIfActive(outcome = "COMPLETED", fallbackState = newState)
+                }
                 cancelTickLoop()
                 stopServiceIfActive()
             }
@@ -133,6 +196,11 @@ class TimerSessionHolder(context: Context) : TimerController {
             val emitted = engine.completeManual(nowMs)
             emitted to engine.state
         }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = "manual_completed",
+            detail = "phase=${newState.currentIndex + 1}/${newState.phases.size}"
+        )
         publishState(newState)
         dispatchEvents(events)
         reconcileLifecycle(newState)
@@ -142,8 +210,14 @@ class TimerSessionHolder(context: Context) : TimerController {
         val nowMs = SystemClock.elapsedRealtime()
         val (events, newState) = synchronized(engineLock) {
             val emitted = engine.nudgeRest(deltaSec * 1000L, nowMs)
+            if (runActive) runNudgeCount++
             emitted to engine.state
         }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = "rest_nudged",
+            detail = "deltaSec=$deltaSec"
+        )
         publishState(newState)
         dispatchEvents(events)
         reconcileLifecycle(newState)
@@ -153,8 +227,14 @@ class TimerSessionHolder(context: Context) : TimerController {
         val nowMs = SystemClock.elapsedRealtime()
         val (events, newState) = synchronized(engineLock) {
             val emitted = engine.skip(nowMs)
+            if (runActive) runSkipCount++
             emitted to engine.state
         }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = "phase_skipped",
+            detail = "phase=${newState.currentIndex + 1}/${newState.phases.size}"
+        )
         publishState(newState)
         dispatchEvents(events)
         reconcileLifecycle(newState)
@@ -166,6 +246,11 @@ class TimerSessionHolder(context: Context) : TimerController {
             val emitted = engine.previous(nowMs)
             emitted to engine.state
         }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = "phase_previous",
+            detail = "phase=${newState.currentIndex + 1}/${newState.phases.size}"
+        )
         publishState(newState)
         dispatchEvents(events)
         reconcileLifecycle(newState)
@@ -173,10 +258,12 @@ class TimerSessionHolder(context: Context) : TimerController {
 
     override fun stop() {
         cancelTickLoop()
-        val (events, newState) = synchronized(engineLock) {
+        val (previousState, events, newState) = synchronized(engineLock) {
+            val prev = engine.state
             val emitted = engine.stop()
-            emitted to engine.state
+            Triple(prev, emitted, engine.state)
         }
+        finalizeRunIfActive(outcome = "STOPPED", fallbackState = previousState)
         publishState(newState)
         dispatchEvents(events)
         stopServiceIfActive()
@@ -208,6 +295,11 @@ class TimerSessionHolder(context: Context) : TimerController {
      */
     fun onAppForegrounded() {
         isInForeground = true
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.LIFECYCLE,
+            event = "app_foreground",
+            detail = "status=${_state.value.status}"
+        )
         if (serviceActive) {
             sendServiceCommand(TimerService.ACTION_ENTER_FOREGROUND)
         }
@@ -220,7 +312,18 @@ class TimerSessionHolder(context: Context) : TimerController {
     fun onAppBackgrounded() {
         isInForeground = false
         val status = _state.value.status
-        if (status == TimerStatus.RUNNING || status == TimerStatus.PAUSED) {
+        val isActive = status == TimerStatus.RUNNING || status == TimerStatus.PAUSED
+        if (isActive) {
+            synchronized(engineLock) {
+                if (runActive) runBackgroundCount++
+            }
+        }
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.LIFECYCLE,
+            event = "app_background",
+            detail = "status=$status"
+        )
+        if (isActive) {
             requestForegroundService()
         }
     }
@@ -244,6 +347,9 @@ class TimerSessionHolder(context: Context) : TimerController {
             TimerStatus.RUNNING -> ensureTickLoopRunning()
             TimerStatus.PAUSED -> cancelTickLoop()
             TimerStatus.IDLE, TimerStatus.COMPLETED -> {
+                if (newState.status == TimerStatus.COMPLETED) {
+                    finalizeRunIfActive(outcome = "COMPLETED", fallbackState = newState)
+                }
                 cancelTickLoop()
                 stopServiceIfActive()
             }
@@ -253,10 +359,27 @@ class TimerSessionHolder(context: Context) : TimerController {
     private fun ensureTickLoopRunning() {
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {
+            var expectedTickMs = SystemClock.elapsedRealtime() + TICK_INTERVAL_MS
             while (isActive) {
                 delay(TICK_INTERVAL_MS)
                 val nowMs = SystemClock.elapsedRealtime()
+                val driftMs = (nowMs - expectedTickMs).coerceAtLeast(0L)
+                expectedTickMs = nowMs + TICK_INTERVAL_MS
+
+                DiagnosticsBridge.recorder?.recordTickDrift(driftMs)
+                if (driftMs > TICK_STALL_WARN_MS) {
+                    DiagnosticsBridge.recorder?.record(
+                        category = DiagnosticCategory.TIMER,
+                        event = "tick_stall",
+                        detail = "driftMs=$driftMs",
+                        level = DiagnosticLevel.WARN
+                    )
+                }
+
                 val (events, newState) = synchronized(engineLock) {
+                    if (runActive && driftMs > runMaxTickDriftMs) {
+                        runMaxTickDriftMs = driftMs
+                    }
                     if (engine.state.status != TimerStatus.RUNNING) {
                         emptyList<TimerEvent>() to engine.state
                     } else {
@@ -268,6 +391,9 @@ class TimerSessionHolder(context: Context) : TimerController {
                 dispatchEvents(events)
 
                 if (newState.status != TimerStatus.RUNNING) {
+                    if (newState.status == TimerStatus.COMPLETED) {
+                        finalizeRunIfActive(outcome = "COMPLETED", fallbackState = newState)
+                    }
                     if (newState.status == TimerStatus.COMPLETED || newState.status == TimerStatus.IDLE) {
                         stopServiceIfActive()
                     }
@@ -291,8 +417,59 @@ class TimerSessionHolder(context: Context) : TimerController {
         val mutedNow = _muted.value
         val ttsNow = _ttsEnabled.value
         for (event in events) {
+            when (event) {
+                is TimerEvent.PhaseStarted -> {
+                    DiagnosticsBridge.recorder?.record(
+                        category = DiagnosticCategory.SESSION,
+                        event = "phase_started",
+                        detail = "${event.phase.kind} ${event.phase.index + 1}/${event.phase.totalPhases} ${event.phase.title}"
+                    )
+                }
+                TimerEvent.SessionCompleted -> {
+                    finalizeRunIfActive(outcome = "COMPLETED", fallbackState = _state.value)
+                }
+                else -> Unit
+            }
             audioController.handleEvent(event = event, muted = mutedNow, ttsEnabled = ttsNow)
         }
+    }
+
+    private fun finalizeRunIfActive(outcome: String, fallbackState: TimerSessionState) {
+        val currentJank = DiagnosticsBridge.recorder?.liveMetrics?.value?.jankFrameCount ?: 0
+        val summary = synchronized(engineLock) {
+            if (!runActive) return
+            runActive = false
+            val totalPhases = fallbackState.phases.size.coerceAtLeast(runTotalPhases)
+            val phasesCompleted = if (outcome == "COMPLETED") {
+                totalPhases
+            } else {
+                fallbackState.currentIndex.coerceIn(0, totalPhases)
+            }
+            SessionSummaryRecord(
+                startedAtEpochMs = runStartedAtEpochMs,
+                endedAtEpochMs = System.currentTimeMillis(),
+                sequenceName = runSequenceName.ifBlank { fallbackState.sequenceName },
+                outcome = outcome,
+                phasesCompleted = phasesCompleted,
+                totalPhases = totalPhases,
+                elapsedMs = fallbackState.totalElapsedMs,
+                pauseCount = runPauseCount,
+                skipCount = runSkipCount,
+                nudgeCount = runNudgeCount,
+                backgroundCount = runBackgroundCount,
+                maxTickDriftMs = runMaxTickDriftMs,
+                jankFrames = (currentJank - runStartJankFrames).coerceAtLeast(0),
+                theme = DiagnosticsBridge.activeThemeLabel
+            )
+        }
+
+        val eventName = if (outcome == "COMPLETED") "session_completed" else "session_stopped"
+        DiagnosticsBridge.recorder?.record(
+            category = DiagnosticCategory.SESSION,
+            event = eventName,
+            detail = "seq=${summary.sequenceName} phases=${summary.phasesCompleted}/${summary.totalPhases} elapsedMs=${summary.elapsedMs}"
+        )
+        DiagnosticsBridge.recorder?.recordSessionSummary(summary)
     }
 
     private fun requestForegroundService() {
@@ -300,14 +477,26 @@ class TimerSessionHolder(context: Context) : TimerController {
         try {
             ContextCompat.startForegroundService(appContext, intent)
             serviceActive = true
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.SERVICE,
+                event = "fgs_promote",
+                detail = "status=${_state.value.status}"
+            )
         } catch (e: Exception) {
             // Gracefully handle Android 12–17 ForegroundServiceStartNotAllowedException
             // or SecurityException without crashing the timer session.
+            val errDetail = "${e.javaClass.simpleName}: ${e.message}"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Log.w(TAG, "Unable to promote TimerService in background: ${e.javaClass.simpleName}: ${e.message}")
+                Log.w(TAG, "Unable to promote TimerService in background: $errDetail")
             } else {
                 Log.w(TAG, "Unable to start TimerService: ${e.message}")
             }
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.SERVICE,
+                event = "fgs_promote_error",
+                detail = errDetail,
+                level = DiagnosticLevel.WARN
+            )
             serviceActive = false
         }
     }
@@ -338,5 +527,6 @@ class TimerSessionHolder(context: Context) : TimerController {
     companion object {
         private const val TAG = "TimerSessionHolder"
         private const val TICK_INTERVAL_MS = 50L
+        private const val TICK_STALL_WARN_MS = 250L
     }
 }

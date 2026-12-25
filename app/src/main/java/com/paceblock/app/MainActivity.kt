@@ -25,10 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.paceblock.app.diagnostics.DiagnosticCategory
 import com.paceblock.app.model.AppPreferences
 import com.paceblock.app.model.SequenceSpec
 import com.paceblock.app.model.ThemeMode
 import com.paceblock.app.model.TimerStatus
+import com.paceblock.app.model.VisualTheme
 import com.paceblock.app.ui.editor.TimerEditorSheet
 import com.paceblock.app.ui.home.HomeScreen
 import com.paceblock.app.ui.theme.LocalDunePalette
@@ -167,6 +169,28 @@ private fun PaceBlockRoot(
         timer.start(sequence, null)
     }
 
+    fun updateVisualTheme(next: VisualTheme) {
+        scope.launch {
+            store.updatePreferences { it.copy(visualTheme = next) }
+        }
+        app.diagnosticsRecorder.record(
+            category = DiagnosticCategory.LIFECYCLE,
+            event = "theme_changed",
+            detail = "visualTheme=${next.name}, themeMode=${preferences.themeMode.name}"
+        )
+    }
+
+    fun updateThemeMode(next: ThemeMode) {
+        scope.launch {
+            store.updatePreferences { it.copy(themeMode = next) }
+        }
+        app.diagnosticsRecorder.record(
+            category = DiagnosticCategory.LIFECYCLE,
+            event = "theme_changed",
+            detail = "visualTheme=${preferences.visualTheme.name}, themeMode=${next.name}"
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -177,16 +201,8 @@ private fun PaceBlockRoot(
                 state = timerState,
                 visualTheme = preferences.visualTheme,
                 themeMode = preferences.themeMode,
-                onUpdateTheme = { t ->
-                    scope.launch {
-                        store.updatePreferences { it.copy(visualTheme = t) }
-                    }
-                },
-                onUpdateThemeMode = { m ->
-                    scope.launch {
-                        store.updatePreferences { it.copy(themeMode = m) }
-                    }
-                },
+                onUpdateTheme = ::updateVisualTheme,
+                onUpdateThemeMode = ::updateThemeMode,
                 muted = muted,
                 ttsEnabled = ttsEnabled,
                 keepScreenOn = keepScreenOn,
@@ -223,16 +239,9 @@ private fun PaceBlockRoot(
                 sequences = sequences,
                 visualTheme = preferences.visualTheme,
                 themeMode = preferences.themeMode,
-                onUpdateTheme = { t ->
-                    scope.launch {
-                        store.updatePreferences { it.copy(visualTheme = t) }
-                    }
-                },
-                onUpdateThemeMode = { m ->
-                    scope.launch {
-                        store.updatePreferences { it.copy(themeMode = m) }
-                    }
-                },
+                diagnosticsRecorder = app.diagnosticsRecorder,
+                onUpdateTheme = ::updateVisualTheme,
+                onUpdateThemeMode = ::updateThemeMode,
                 onStartSequence = { seq -> launchSequence(seq) },
                 onEditSequence = { seq ->
                     editingSequence = seq

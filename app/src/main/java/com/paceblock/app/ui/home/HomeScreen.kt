@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.paceblock.app.diagnostics.DiagnosticsRecorder
 import com.paceblock.app.model.BlockSpec
 import com.paceblock.app.model.DescendingCircuitBlock
 import com.paceblock.app.model.ManualRestBlock
@@ -58,6 +60,7 @@ import com.paceblock.app.model.TimedLoopBlock
 import com.paceblock.app.model.VisualTheme
 import com.paceblock.app.ui.aura.AuraCircleIconButton
 import com.paceblock.app.ui.aura.AuraPrimaryPillButton
+import com.paceblock.app.ui.diagnostics.DiagnosticsTab
 import com.paceblock.app.ui.dune.AppearanceSheet
 import com.paceblock.app.ui.dune.DuneBackground
 import com.paceblock.app.ui.dune.DuneStage
@@ -68,12 +71,18 @@ import com.paceblock.app.ui.theme.LocalDunePalette
 import com.paceblock.app.ui.theme.formatSecondsCompact
 import com.paceblock.app.ui.theme.tabular
 
+private enum class HomeTab(val label: String) {
+    TIMERS("Timers"),
+    DIAGNOSTICS("Diagnostics")
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     sequences: List<SequenceSpec>,
     visualTheme: VisualTheme,
     themeMode: ThemeMode,
+    diagnosticsRecorder: DiagnosticsRecorder,
     onUpdateTheme: (VisualTheme) -> Unit,
     onUpdateThemeMode: (ThemeMode) -> Unit,
     onStartSequence: (SequenceSpec) -> Unit,
@@ -94,6 +103,7 @@ fun HomeScreen(
         )
     }
 
+    var selectedTab by remember { mutableStateOf(HomeTab.TIMERS) }
     var selectedForActions by remember { mutableStateOf<SequenceSpec?>(null) }
     var pendingDelete by remember { mutableStateOf<SequenceSpec?>(null) }
     var showHowItWorks by remember { mutableStateOf(false) }
@@ -152,8 +162,54 @@ fun HomeScreen(
                 }
             }
 
-            // Typographic list with hairline dividers
-            if (sequences.isEmpty()) {
+            // Quiet editorial 2-tab strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                HomeTab.entries.forEach { tab ->
+                    val selected = tab == selectedTab
+                    Column(
+                        modifier = Modifier
+                            .width(IntrinsicSize.Max)
+                            .clickable { selectedTab = tab },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = tab.label,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.4.sp,
+                            color = if (selected) palette.textPrimary else palette.textMuted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.5.dp)
+                                .background(if (selected) palette.accent else Color.Transparent)
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 22.dp),
+                thickness = 1.dp,
+                color = palette.border
+            )
+
+            if (selectedTab == HomeTab.DIAGNOSTICS) {
+                DiagnosticsTab(
+                    recorder = diagnosticsRecorder,
+                    visualTheme = visualTheme,
+                    themeMode = themeMode,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (sequences.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

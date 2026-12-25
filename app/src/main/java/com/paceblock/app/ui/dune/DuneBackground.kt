@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.paceblock.app.diagnostics.DiagnosticsBridge
 import com.paceblock.app.model.VisualTheme
 import com.paceblock.app.ui.theme.LocalDunePalette
 import kotlin.math.PI
@@ -470,11 +471,21 @@ private class AgslHolder(source: String) {
     val brush: ShaderBrush = ShaderBrush(shader)
 }
 
+private data class ShaderInitResult(
+    val holder: Any?,
+    val mode: String,
+    val error: String? = null
+)
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun createAgslHolderOrNull(source: String): AgslHolder? = try {
-    AgslHolder(source)
-} catch (_: Throwable) {
-    null
+private fun createAgslResult(source: String): ShaderInitResult = try {
+    ShaderInitResult(holder = AgslHolder(source), mode = "AGSL GPU", error = null)
+} catch (t: Throwable) {
+    ShaderInitResult(
+        holder = null,
+        mode = "Canvas",
+        error = "${t.javaClass.simpleName}: ${t.message}"
+    )
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -560,19 +571,33 @@ fun DuneBackground(
     var simTime by remember { mutableFloatStateOf(0f) }
     var frameStep by remember { mutableIntStateOf(0) }
 
-    val desertShader: Any? = remember {
+    val desertShaderResult = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            createAgslHolderOrNull(DESERT_AGSL_SRC)
+            createAgslResult(DESERT_AGSL_SRC)
         } else {
-            null
+            ShaderInitResult(holder = null, mode = "Canvas", error = null)
         }
     }
-    val giediShader: Any? = remember {
+    val giediShaderResult = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            createAgslHolderOrNull(GIEDI_AGSL_SRC)
+            createAgslResult(GIEDI_AGSL_SRC)
         } else {
-            null
+            ShaderInitResult(holder = null, mode = "Canvas", error = null)
         }
+    }
+    val desertShader: Any? = desertShaderResult.holder
+    val giediShader: Any? = giediShaderResult.holder
+
+    val activeShaderResult = if (visualTheme == VisualTheme.DESERT_HORIZON) {
+        desertShaderResult
+    } else {
+        giediShaderResult
+    }
+    LaunchedEffect(visualTheme, activeShaderResult.mode, activeShaderResult.error) {
+        DiagnosticsBridge.recorder?.recordShaderState(
+            mode = activeShaderResult.mode,
+            error = activeShaderResult.error
+        )
     }
 
     val triPath = remember { Path() }
@@ -609,6 +634,9 @@ fun DuneBackground(
                 val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                 lastNanos = nanos
                 simTime += dt
+                if (!isPaused && dt > 0f) {
+                    DiagnosticsBridge.recorder?.recordFrameSample(dt * 1000f)
+                }
 
                 when (visualTheme) {
                     VisualTheme.DESERT_HORIZON -> {

@@ -11,6 +11,9 @@ import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.paceblock.app.diagnostics.DiagnosticCategory
+import com.paceblock.app.diagnostics.DiagnosticLevel
+import com.paceblock.app.diagnostics.DiagnosticsBridge
 import com.paceblock.app.model.PhaseKind
 import com.paceblock.app.model.TimelinePhase
 import com.paceblock.app.model.TimerEvent
@@ -181,6 +184,12 @@ class CueAudioController(context: Context) {
             block(releaseFocus)
         } catch (t: Throwable) {
             Log.w(TAG, "Cue playback failed: ${t.message}")
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.AUDIO,
+                event = "cue_error",
+                detail = "playback: ${t.javaClass.simpleName}: ${t.message}",
+                level = DiagnosticLevel.WARN
+            )
             releaseFocus()
         }
     }
@@ -189,9 +198,23 @@ class CueAudioController(context: Context) {
         val am = audioManager ?: return
         if (activeFocusHolders.incrementAndGet() == 1) {
             try {
-                am.requestAudioFocus(focusRequest)
+                val result = am.requestAudioFocus(focusRequest)
+                if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    DiagnosticsBridge.recorder?.record(
+                        category = DiagnosticCategory.AUDIO,
+                        event = "audio_focus_denied",
+                        detail = "result=$result",
+                        level = DiagnosticLevel.WARN
+                    )
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "requestAudioFocus failed: ${t.message}")
+                DiagnosticsBridge.recorder?.record(
+                    category = DiagnosticCategory.AUDIO,
+                    event = "cue_error",
+                    detail = "requestAudioFocus: ${t.javaClass.simpleName}: ${t.message}",
+                    level = DiagnosticLevel.WARN
+                )
             }
         }
     }
@@ -243,11 +266,15 @@ class CueAudioController(context: Context) {
                     val instance = tts
                     try {
                         instance?.setAudioAttributes(cueAudioAttributes)
-                        val localeResult = instance?.setLanguage(Locale.getDefault())
-                        if (localeResult == TextToSpeech.LANG_MISSING_DATA ||
+                        val defaultLocale = Locale.getDefault()
+                        val localeResult = instance?.setLanguage(defaultLocale)
+                        val chosenLocale = if (localeResult == TextToSpeech.LANG_MISSING_DATA ||
                             localeResult == TextToSpeech.LANG_NOT_SUPPORTED
                         ) {
-                            instance?.setLanguage(Locale.US)
+                            instance.setLanguage(Locale.US)
+                            Locale.US
+                        } else {
+                            defaultLocale
                         }
                         instance?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {}
@@ -266,6 +293,11 @@ class CueAudioController(context: Context) {
                             }
                         })
                         ttsReady.set(true)
+                        DiagnosticsBridge.recorder?.record(
+                            category = DiagnosticCategory.AUDIO,
+                            event = "tts_ready",
+                            detail = "locale=${chosenLocale.toLanguageTag()}"
+                        )
                         val queued = pendingSpeech
                         pendingSpeech = null
                         if (!queued.isNullOrBlank()) {
@@ -273,10 +305,22 @@ class CueAudioController(context: Context) {
                         }
                     } catch (t: Throwable) {
                         Log.w(TAG, "TTS configuration failed: ${t.message}")
+                        DiagnosticsBridge.recorder?.record(
+                            category = DiagnosticCategory.AUDIO,
+                            event = "tts_error",
+                            detail = "config: ${t.javaClass.simpleName}: ${t.message}",
+                            level = DiagnosticLevel.WARN
+                        )
                         ttsReady.set(false)
                     }
                 } else {
                     Log.w(TAG, "TTS initialization failed with status=$status")
+                    DiagnosticsBridge.recorder?.record(
+                        category = DiagnosticCategory.AUDIO,
+                        event = "tts_error",
+                        detail = "initStatus=$status",
+                        level = DiagnosticLevel.WARN
+                    )
                     ttsReady.set(false)
                 }
                 ttsInitializing.set(false)
@@ -284,6 +328,12 @@ class CueAudioController(context: Context) {
             tts = engine
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to instantiate TextToSpeech: ${t.message}")
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.AUDIO,
+                event = "tts_error",
+                detail = "instantiate: ${t.javaClass.simpleName}: ${t.message}",
+                level = DiagnosticLevel.WARN
+            )
             ttsInitializing.set(false)
         }
     }
@@ -309,10 +359,22 @@ class CueAudioController(context: Context) {
         try {
             val result = instance.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result != TextToSpeech.SUCCESS) {
+                DiagnosticsBridge.recorder?.record(
+                    category = DiagnosticCategory.AUDIO,
+                    event = "tts_error",
+                    detail = "speakResult=$result",
+                    level = DiagnosticLevel.WARN
+                )
                 releaseUtteranceFocus(utteranceId)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "TTS speak failed: ${t.message}")
+            DiagnosticsBridge.recorder?.record(
+                category = DiagnosticCategory.AUDIO,
+                event = "tts_error",
+                detail = "speak: ${t.javaClass.simpleName}: ${t.message}",
+                level = DiagnosticLevel.WARN
+            )
             releaseUtteranceFocus(utteranceId)
         }
     }
